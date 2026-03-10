@@ -1,0 +1,1150 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>零件批量重命名工具</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <style>
+        body { font-family: 'Microsoft YaHei', sans-serif; }
+        .draggable-item {
+            cursor: grab;
+            transition: all 0.2s ease;
+        }
+        .draggable-item:active {
+            cursor: grabbing;
+        }
+        .dragging {
+            opacity: 0.5;
+            background: #dbeafe !important;
+        }
+        .drag-over {
+            border-top: 2px solid #2563eb;
+        }
+        .craft-tag {
+            display: inline-flex;
+            align-items: center;
+            background: #e0f2fe;
+            color: #0369a1;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 12px;
+            margin: 2px;
+            white-space: nowrap;
+        }
+        .craft-tag .delete-tag {
+            margin-left: 4px;
+            cursor: pointer;
+            color: #0284c7;
+        }
+        .craft-tag .delete-tag:hover {
+            color: #dc2626;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen p-6">
+    <div class="max-w-7xl mx-auto">
+        <h1 class="text-3xl font-bold text-slate-800 mb-6 text-center">零件批量重命名工具</h1>
+
+        <div class="grid grid-cols-12 gap-6">
+            <!-- 左侧 -->
+            <div class="col-span-5 bg-white rounded-xl shadow p-5">
+                <button id="selectFolderBtn" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-3 px-4 rounded-lg text-lg font-medium transition-all">
+                    <i class="fa fa-folder-open mr-2"></i>选择根文件夹
+                </button>
+                <p id="folderPath" class="mt-2 text-sm text-slate-600 break-all">未选择文件夹</p>
+
+                <div class="mt-4 border-t border-slate-200 pt-4">
+                    <div class="flex items-center justify-between mb-3">
+                        <label class="text-sm font-medium text-slate-700">文件排序控制</label>
+                        <span class="text-xs text-slate-500">支持拖拽调整顺序</span>
+                    </div>
+                    
+                    <div class="grid grid-cols-4 gap-2 mb-3">
+                        <button id="toTopBtn" class="bg-slate-600 hover:bg-slate-700 disabled:bg-slate-300 text-white py-1.5 px-2 rounded text-sm transition-all" disabled>
+                            <i class="fa fa-arrow-up"></i> 置顶
+                        </button>
+                        <button id="moveUpBtn" class="bg-slate-600 hover:bg-slate-700 disabled:bg-slate-300 text-white py-1.5 px-2 rounded text-sm transition-all" disabled>
+                            <i class="fa fa-angle-up"></i> 上移
+                        </button>
+                        <button id="moveDownBtn" class="bg-slate-600 hover:bg-slate-700 disabled:bg-slate-300 text-white py-1.5 px-2 rounded text-sm transition-all" disabled>
+                            <i class="fa fa-angle-down"></i> 下移
+                        </button>
+                        <button id="toBottomBtn" class="bg-slate-600 hover:bg-slate-700 disabled:bg-slate-300 text-white py-1.5 px-2 rounded text-sm transition-all" disabled>
+                            <i class="fa fa-arrow-down"></i> 置底
+                        </button>
+                    </div>
+
+                    <div class="flex flex-col gap-2 mb-2">
+                        <div class="flex items-center gap-2">
+                            <select id="sortRuleSelect" class="flex-1 border border-slate-300 rounded-lg px-2 py-1.5 text-sm">
+                                <option value="">-- 选择预设排序规则 --</option>
+                                <option value="name-asc">文件名正序</option>
+                                <option value="name-desc">文件名倒序</option>
+                                <option value="time-asc">修改时间正序</option>
+                                <option value="time-desc">修改时间倒序</option>
+                                <option value="size-asc">文件大小正序</option>
+                                <option value="size-desc">文件大小倒序</option>
+                                <option value="path-asc">子文件夹路径正序</option>
+                            </select>
+                            <button id="execSortBtn" class="bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 text-white py-1.5 px-3 rounded text-sm" disabled>
+                                执行排序
+                            </button>
+                        </div>
+                        <button id="resetDefaultSortBtn" class="w-full bg-amber-600 hover:bg-amber-700 disabled:bg-slate-300 text-white py-1.5 px-3 rounded text-sm flex items-center justify-center" disabled>
+                            <i class="fa fa-undo mr-1"></i> 恢复默认排序
+                        </button>
+                    </div>
+                </div>
+
+                <div class="mt-4">
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="text-sm font-medium text-slate-700">文件列表</label>
+                        <label class="text-sm text-slate-600 flex items-center cursor-pointer">
+                            <input type="checkbox" id="checkAll" class="mr-1" checked>
+                            全选
+                        </label>
+                    </div>
+                    <div id="fileList" class="border border-slate-300 rounded-lg h-52 overflow-y-auto p-2 bg-slate-50">
+                        <p class="text-slate-500 text-center py-8">请先选择文件夹</p>
+                    </div>
+                    <p id="fileCount" class="mt-2 text-xs text-slate-500 text-right">共 0 个文件</p>
+                </div>
+            </div>
+
+            <!-- 右侧 -->
+            <div class="col-span-7 bg-white rounded-xl shadow p-5 flex flex-col">
+                <h2 class="text-xl font-semibold text-slate-800 mb-4">重命名设置</h2>
+                
+                <!-- 自动编号开关 -->
+                <div class="mb-5 pb-4 border-b border-slate-200">
+                    <label class="text-base font-medium text-slate-700 flex items-center cursor-pointer">
+                        <input type="checkbox" id="enableAutoNumber" class="mr-2 h-4 w-4 text-blue-600 rounded">
+                        <span class="text-slate-800">启用自动编号</span>
+                    </label>
+                    <p class="mt-1 text-xs text-slate-500">关闭时保持原文件名，仅替换/添加后缀</p>
+                </div>
+
+                <!-- 基础设置 -->
+                <div id="autoNumberConfig" class="grid grid-cols-2 gap-4 mb-5 opacity-50 pointer-events-none">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">起始数字</label>
+                        <input type="number" id="startNum" value="1" min="0" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">数字补零位数</label>
+                        <select id="digitLen" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+                            <option value="1">1位 (1,2,3)</option>
+                            <option value="2" selected>2位 (01,02,03)</option>
+                            <option value="3">3位 (001,002,003)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">文件名前缀（可选）</label>
+                        <input type="text" id="prefix" placeholder="如: 零件_" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">手动固定后缀</label>
+                        <input type="text" id="manualSuffix" placeholder="如: _成品" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+                    </div>
+                </div>
+
+                <div class="border border-slate-200 rounded-lg p-4 bg-slate-50 mb-5">
+                    <div class="flex items-center justify-between mb-3">
+                        <label class="text-base font-medium text-slate-700 flex items-center cursor-pointer">
+                            <input type="checkbox" id="enableExcel" class="mr-2 h-4 w-4 text-blue-600 rounded">
+                            <span class="text-amber-600 font-semibold">启用Excel后缀模式</span>
+                        </label>
+                        <span id="excelStatus" class="text-xs text-slate-500">未选择Excel文件</span>
+                    </div>
+
+                    <div id="excelConfig" class="grid grid-cols-2 gap-4 opacity-50 pointer-events-none">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">选择Excel数据源</label>
+                            <div class="flex items-center">
+                                <input type="text" id="excelPath" readonly placeholder="未选择文件" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white">
+                                <button id="selectExcelBtn" class="ml-2 bg-blue-600 hover:bg-blue-700 text-white py-2 px-3 rounded-lg" disabled>
+                                    <i class="fa fa-file-excel-o"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">选择工作表</label>
+                            <select id="sheetSelect" class="w-full border border-slate-300 rounded-lg px-3 py-2" disabled>
+                                <option value="">请先选择Excel文件</option>
+                            </select>
+                        </div>
+                        <div class="col-span-2">
+                            <label class="block text-sm font-medium text-slate-700 mb-1">选择工艺来源列</label>
+                            <select id="suffixColumnSelect" class="w-full border border-slate-300 rounded-lg px-3 py-2" disabled>
+                                <option value="">请先选择工作表</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div id="rangeMatchArea" class="mt-4 border-t border-slate-200 pt-4 hidden">
+                        <div class="flex items-center justify-between mb-3">
+                            <label class="text-base font-medium text-slate-700 flex items-center cursor-pointer">
+                                <input type="checkbox" id="enableRangeMatch" class="mr-2 h-4 w-4 text-blue-600 rounded">
+                                <span class="text-sky-600 font-semibold">启用编号范围工艺匹配</span>
+                            </label>
+                            <span id="matchRuleCount" class="text-xs text-slate-500">已添加 0 条规则</span>
+                        </div>
+
+                        <div id="rangeConfigArea" class="mb-3 hidden">
+                            <div class="flex items-center justify-between mb-3">
+                                <div class="text-sm font-medium text-slate-700">未匹配到规则的编号：</div>
+                                <div class="flex items-center gap-4">
+                                    <label class="text-sm text-slate-600 flex items-center cursor-pointer">
+                                        <input type="radio" name="unMatchHandle" value="order" class="mr-2" checked>
+                                        按Excel行顺序匹配
+                                    </label>
+                                    <label class="text-sm text-slate-600 flex items-center cursor-pointer">
+                                        <input type="radio" name="unMatchHandle" value="empty" class="mr-2">
+                                        无后缀
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div id="ruleList" class="space-y-3 mb-3"></div>
+
+                            <button id="addRuleBtn" class="bg-sky-600 hover:bg-sky-700 text-white py-1.5 px-4 rounded-lg text-sm flex items-center">
+                                <i class="fa fa-plus mr-1"></i>添加编号范围规则
+                            </button>
+                            <p class="mt-1 text-xs text-slate-500">规则说明：区间内的编号，按你选择的工艺顺序一一对应匹配</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex-1 flex flex-col">
+                    <h3 class="text-lg font-medium text-slate-800 mb-2">重命名预览</h3>
+                    <div class="border border-slate-300 rounded-lg overflow-hidden flex-1">
+                        <div class="overflow-x-auto h-full">
+                            <table class="min-w-full divide-y divide-slate-200">
+                                <thead class="bg-slate-50">
+                                    <tr>
+                                        <th class="px-3 py-2 text-left text-xs font-medium text-slate-500">原文件名</th>
+                                        <th class="px-3 py-2 text-left text-xs font-medium text-slate-500">匹配工艺</th>
+                                        <th class="px-3 py-2 text-left text-xs font-medium text-slate-500">新文件名</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="previewTable" class="bg-white divide-y divide-slate-200">
+                                    <tr><td colspan="3" class="px-4 py-8 text-center text-slate-500">请选择文件夹</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-5 flex flex-wrap justify-center gap-4">
+                    <button id="previewBtn" class="bg-slate-600 hover:bg-slate-700 text-white py-2.5 px-6 rounded-lg">
+                        <i class="fa fa-refresh mr-2"></i>刷新预览
+                    </button>
+                    <button id="renameBtn" class="bg-green-600 hover:bg-green-700 text-white py-2.5 px-8 rounded-lg font-medium" disabled>
+                        <i class="fa fa-check-circle mr-2"></i>执行原地重命名
+                    </button>
+                    <button id="resetBtn" class="bg-red-600 hover:bg-red-700 text-white py-2.5 px-6 rounded-lg">
+                        <i class="fa fa-times-circle mr-2"></i>重置
+                    </button>
+                </div>
+
+                <div id="resultBox" class="mt-4 hidden">
+                    <div id="successAlert" class="bg-green-50 border-l-4 border-green-500 p-3 rounded hidden">
+                        <p class="font-medium text-green-800">执行完成</p>
+                        <p id="successMsg" class="text-sm text-green-700 mt-1 whitespace-pre-line"></p>
+                    </div>
+                    <div id="errorAlert" class="bg-red-50 border-l-4 border-red-500 p-3 rounded hidden">
+                        <p class="font-medium text-red-800">操作失败</p>
+                        <p id="errorMsg" class="text-sm text-red-700 mt-1"></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 引入核心模块
+        const { ipcRenderer } = require('electron');
+        const fs = require('fs');
+        const path = require('path');
+        
+        // 全局变量
+        let rootFolder = null;
+        let allFiles = [];
+        let originalFileList = [];
+        let renameList = [];
+        let excelPath = null;
+        let excelData = [];
+        let selectedSuffixColumn = null;
+        let craftOptionList = [];
+        let currentSelectedFileId = null;
+        let dragStartIndex = null;
+        let matchRuleList = [];
+        let ruleIdCounter = 0;
+        // 新增：基准工艺列表（用于映射到后续规则）
+        let baseCraftList = [];
+        // 新增：默认每个规则的编号长度（可根据需求调整）
+        const defaultRuleLength = 3;
+
+        // DOM元素
+        const selectFolderBtn = document.getElementById('selectFolderBtn');
+        const folderPath = document.getElementById('folderPath');
+        const fileList = document.getElementById('fileList');
+        const checkAll = document.getElementById('checkAll');
+        const fileCount = document.getElementById('fileCount');
+        const startNum = document.getElementById('startNum');
+        const digitLen = document.getElementById('digitLen');
+        const prefix = document.getElementById('prefix');
+        const manualSuffix = document.getElementById('manualSuffix');
+        const previewBtn = document.getElementById('previewBtn');
+        const renameBtn = document.getElementById('renameBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const previewTable = document.getElementById('previewTable');
+        const resultBox = document.getElementById('resultBox');
+        const successAlert = document.getElementById('successAlert');
+        const errorAlert = document.getElementById('errorAlert');
+        const successMsg = document.getElementById('successMsg');
+        const errorMsg = document.getElementById('errorMsg');
+        const enableExcel = document.getElementById('enableExcel');
+        const excelConfig = document.getElementById('excelConfig');
+        const selectExcelBtn = document.getElementById('selectExcelBtn');
+        const excelPathInput = document.getElementById('excelPath');
+        const excelStatus = document.getElementById('excelStatus');
+        const sheetSelect = document.getElementById('sheetSelect');
+        const suffixColumnSelect = document.getElementById('suffixColumnSelect');
+        const toTopBtn = document.getElementById('toTopBtn');
+        const moveUpBtn = document.getElementById('moveUpBtn');
+        const moveDownBtn = document.getElementById('moveDownBtn');
+        const toBottomBtn = document.getElementById('toBottomBtn');
+        const sortRuleSelect = document.getElementById('sortRuleSelect');
+        const execSortBtn = document.getElementById('execSortBtn');
+        const resetDefaultSortBtn = document.getElementById('resetDefaultSortBtn');
+        const rangeMatchArea = document.getElementById('rangeMatchArea');
+        const enableRangeMatch = document.getElementById('enableRangeMatch');
+        const rangeConfigArea = document.getElementById('rangeConfigArea');
+        const ruleList = document.getElementById('ruleList');
+        const addRuleBtn = document.getElementById('addRuleBtn');
+        const matchRuleCount = document.getElementById('matchRuleCount');
+        const unMatchHandle = document.getElementsByName('unMatchHandle');
+        const enableAutoNumber = document.getElementById('enableAutoNumber');
+        const autoNumberConfig = document.getElementById('autoNumberConfig');
+
+        // 初始化
+        function init() {
+            console.log('程序初始化开始...');
+            
+            // 基础功能事件
+            selectFolderBtn.addEventListener('click', selectFolder);
+            checkAll.addEventListener('change', handleCheckAll);
+            previewBtn.addEventListener('click', updatePreview);
+            renameBtn.addEventListener('click', executeRename);
+            resetBtn.addEventListener('click', resetAll);
+            [startNum, digitLen, prefix, manualSuffix].forEach(el => el.addEventListener('input', updatePreview));
+            
+            // Excel功能事件
+            enableExcel.addEventListener('change', toggleExcelMode);
+            selectExcelBtn.addEventListener('click', selectExcelFile);
+            sheetSelect.addEventListener('change', loadSheetData);
+            suffixColumnSelect.addEventListener('change', handleSuffixColumnChange);
+
+            // 排序功能事件
+            toTopBtn.addEventListener('click', moveToTop);
+            moveUpBtn.addEventListener('click', moveUp);
+            moveDownBtn.addEventListener('click', moveDown);
+            toBottomBtn.addEventListener('click', moveToBottom);
+            execSortBtn.addEventListener('click', execSortByRule);
+            resetDefaultSortBtn.addEventListener('click', resetToDefaultSort);
+
+            // 范围匹配功能事件
+            enableRangeMatch.addEventListener('change', toggleRangeMatchMode);
+            addRuleBtn.addEventListener('click', addNewRule);
+            unMatchHandle.forEach(radio => radio.addEventListener('change', updatePreview));
+
+            // 自动编号开关事件
+            enableAutoNumber.addEventListener('change', toggleAutoNumberMode);
+
+            console.log('程序初始化完成！');
+        }
+
+        // 自动编号模式切换
+        function toggleAutoNumberMode() {
+            const isEnabled = enableAutoNumber.checked;
+            autoNumberConfig.classList.toggle('opacity-50', !isEnabled);
+            autoNumberConfig.classList.toggle('pointer-events-none', !isEnabled);
+            updatePreview();
+        }
+
+        // 恢复默认排序
+        function resetToDefaultSort() {
+            if (originalFileList.length === 0) return;
+            allFiles = JSON.parse(JSON.stringify(originalFileList));
+            currentSelectedFileId = null;
+            sortRuleSelect.value = '';
+            renderFileList();
+            updatePreview();
+        }
+
+        // 完整重置
+        function resetAll() {
+            rootFolder = null;
+            allFiles = [];
+            originalFileList = [];
+            renameList = [];
+            excelPath = null;
+            excelData = [];
+            selectedSuffixColumn = null;
+            craftOptionList = [];
+            currentSelectedFileId = null;
+            dragStartIndex = null;
+            matchRuleList = [];
+            ruleIdCounter = 0;
+            // 重置基准工艺列表
+            baseCraftList = [];
+
+            folderPath.textContent = '未选择文件夹';
+            fileList.innerHTML = '<p class="text-slate-500 text-center py-8">请先选择文件夹</p>';
+            fileCount.textContent = '共 0 个文件';
+            checkAll.checked = true;
+            enableAutoNumber.checked = false;
+            toggleAutoNumberMode();
+            startNum.value = '1';
+            digitLen.value = '2';
+            prefix.value = '';
+            manualSuffix.value = '';
+            manualSuffix.disabled = false;
+            manualSuffix.classList.remove('bg-slate-100');
+            enableExcel.checked = false;
+            toggleExcelMode();
+            excelPathInput.value = '';
+            excelStatus.textContent = '未选择Excel文件';
+            sheetSelect.innerHTML = '<option value="">请先选择Excel文件</option>';
+            sheetSelect.disabled = true;
+            suffixColumnSelect.innerHTML = '<option value="">请先选择工作表</option>';
+            suffixColumnSelect.disabled = true;
+            enableRangeMatch.checked = false;
+            toggleRangeMatchMode();
+            ruleList.innerHTML = '';
+            matchRuleCount.textContent = '已添加 0 条规则';
+            document.querySelector('input[name="unMatchHandle"][value="order"]').checked = true;
+            sortRuleSelect.value = '';
+            updateSortBtnState();
+            previewTable.innerHTML = '<tr><td colspan="3" class="px-4 py-8 text-center text-slate-500">请选择文件夹</td></tr>';
+            renameBtn.disabled = true;
+            resultBox.classList.add('hidden');
+            successAlert.classList.add('hidden');
+            errorAlert.classList.add('hidden');
+        }
+
+        // 排序按钮状态
+        function updateSortBtnState() {
+            const isDisabled = !currentSelectedFileId || allFiles.length <= 1;
+            const hasFile = allFiles.length === 0;
+            toTopBtn.disabled = isDisabled;
+            moveUpBtn.disabled = isDisabled;
+            moveDownBtn.disabled = isDisabled;
+            toBottomBtn.disabled = isDisabled;
+            execSortBtn.disabled = hasFile;
+            resetDefaultSortBtn.disabled = hasFile;
+        }
+
+        function getCurrentFileIndex() {
+            return allFiles.findIndex(file => file.id === currentSelectedFileId);
+        }
+
+        function moveToTop() {
+            const currentIndex = getCurrentFileIndex();
+            if (currentIndex <= 0) return;
+            const [file] = allFiles.splice(currentIndex, 1);
+            allFiles.unshift(file);
+            renderFileList();
+            updatePreview();
+        }
+
+        function moveToBottom() {
+            const currentIndex = getCurrentFileIndex();
+            if (currentIndex === -1 || currentIndex === allFiles.length - 1) return;
+            const [file] = allFiles.splice(currentIndex, 1);
+            allFiles.push(file);
+            renderFileList();
+            updatePreview();
+        }
+
+        function moveUp() {
+            const currentIndex = getCurrentFileIndex();
+            if (currentIndex <= 0) return;
+            [allFiles[currentIndex - 1], allFiles[currentIndex]] = [allFiles[currentIndex], allFiles[currentIndex - 1]];
+            renderFileList();
+            updatePreview();
+        }
+
+        function moveDown() {
+            const currentIndex = getCurrentFileIndex();
+            if (currentIndex === -1 || currentIndex === allFiles.length - 1) return;
+            [allFiles[currentIndex + 1], allFiles[currentIndex]] = [allFiles[currentIndex], allFiles[currentIndex + 1]];
+            renderFileList();
+            updatePreview();
+        }
+
+        function execSortByRule() {
+            const rule = sortRuleSelect.value;
+            if (!rule || allFiles.length === 0) return;
+
+            let sortedList = [...allFiles];
+            switch (rule) {
+                case 'name-asc':
+                    sortedList.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+                    break;
+                case 'name-desc':
+                    sortedList.sort((a, b) => b.name.localeCompare(a.name, 'zh-CN'));
+                    break;
+                case 'time-asc':
+                    sortedList.sort((a, b) => fs.statSync(a.path).mtimeMs - fs.statSync(b.path).mtimeMs);
+                    break;
+                case 'time-desc':
+                    sortedList.sort((a, b) => fs.statSync(b.path).mtimeMs - fs.statSync(a.path).mtimeMs);
+                    break;
+                case 'size-asc':
+                    sortedList.sort((a, b) => fs.statSync(a.path).size - fs.statSync(b.path).size);
+                    break;
+                case 'size-desc':
+                    sortedList.sort((a, b) => fs.statSync(b.path).size - fs.statSync(a.path).size);
+                    break;
+                case 'path-asc':
+                    sortedList.sort((a, b) => a.relative.localeCompare(b.relative, 'zh-CN'));
+                    break;
+            }
+
+            allFiles = sortedList;
+            currentSelectedFileId = null;
+            renderFileList();
+            updatePreview();
+            sortRuleSelect.value = '';
+        }
+
+        function bindDragEvents(itemDiv, fileId, index) {
+            itemDiv.setAttribute('draggable', 'true');
+            itemDiv.setAttribute('data-index', index);
+
+            itemDiv.addEventListener('dragstart', (e) => {
+                dragStartIndex = parseInt(e.target.getAttribute('data-index'));
+                e.target.classList.add('dragging');
+                e.dataTransfer.effectAllowed = 'move';
+            });
+
+            itemDiv.addEventListener('dragend', (e) => {
+                e.target.classList.remove('dragging');
+                document.querySelectorAll('.draggable-item').forEach(item => item.classList.remove('drag-over'));
+                dragStartIndex = null;
+            });
+
+            itemDiv.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                const targetIndex = parseInt(e.target.closest('.draggable-item')?.getAttribute('data-index'));
+                if (targetIndex !== dragStartIndex && targetIndex != null) {
+                    document.querySelectorAll('.draggable-item').forEach(item => item.classList.remove('drag-over'));
+                    e.target.closest('.draggable-item')?.classList.add('drag-over');
+                }
+            });
+
+            itemDiv.addEventListener('dragleave', (e) => {
+                e.target.closest('.draggable-item')?.classList.remove('drag-over');
+            });
+
+            itemDiv.addEventListener('drop', (e) => {
+                e.preventDefault();
+                const dropIndex = parseInt(e.target.closest('.draggable-item')?.getAttribute('data-index'));
+                if (dropIndex != null && dragStartIndex != null && dropIndex !== dragStartIndex) {
+                    const [file] = allFiles.splice(dragStartIndex, 1);
+                    allFiles.splice(dropIndex, 0, file);
+                    renderFileList();
+                    updatePreview();
+                }
+                document.querySelectorAll('.draggable-item').forEach(item => item.classList.remove('drag-over'));
+            });
+        }
+
+        // 范围匹配函数
+        function toggleRangeMatchMode() {
+            const isEnabled = enableRangeMatch.checked;
+            rangeConfigArea.classList.toggle('hidden', !isEnabled);
+            if (!isEnabled) {
+                matchRuleList = [];
+                baseCraftList = []; // 清空基准工艺列表
+                ruleList.innerHTML = '';
+                updateRuleCount();
+            }
+            updatePreview();
+        }
+
+        function updateRuleCount() {
+            matchRuleCount.textContent = `已添加 ${matchRuleList.length} 条规则`;
+        }
+
+        // ==================== 核心修改：新增规则自动递增编号 + 工艺映射 ====================
+        function addNewRule() {
+            ruleIdCounter++;
+            const ruleId = ruleIdCounter;
+            
+            // 1. 计算新规则的编号区间（自动递增）
+            let newStart = 1;
+            let newEnd = defaultRuleLength;
+            
+            if (matchRuleList.length > 0) {
+                // 获取所有规则的最大结束编号
+                const maxEnd = Math.max(...matchRuleList.map(rule => rule.end));
+                newStart = maxEnd + 1;
+                newEnd = newStart + defaultRuleLength - 1;
+                
+                // 可选：按子文件夹零件数量生成区间（取消注释即可启用）
+                // const subFolderFileCount = getSubFolderFileCount(matchRuleList.length);
+                // newEnd = newStart + subFolderFileCount - 1;
+            }
+
+            // 2. 新规则自动继承基准工艺列表
+            const newRule = {
+                id: ruleId,
+                start: newStart,
+                end: newEnd,
+                craftList: matchRuleList.length === 0 ? [] : [...baseCraftList]
+            };
+            matchRuleList.push(newRule);
+
+            // 3. 创建规则DOM
+            const ruleRow = document.createElement('div');
+            ruleRow.className = 'grid grid-cols-12 gap-2 items-start p-3 border border-slate-200 rounded-lg bg-white';
+            ruleRow.setAttribute('data-rule-id', ruleId);
+            ruleRow.innerHTML = `
+                <div class="col-span-2">
+                    <input type="number" class="rule-start w-full border border-slate-300 rounded-lg px-2 py-1.5 text-sm" value="${newStart}" min="0">
+                </div>
+                <div class="col-span-1 text-center text-slate-500 py-1.5">~</div>
+                <div class="col-span-2">
+                    <input type="number" class="rule-end w-full border border-slate-300 rounded-lg px-2 py-1.5 text-sm" value="${newEnd}" min="0">
+                </div>
+                <div class="col-span-6">
+                    <div class="flex flex-col gap-1">
+                        <div class="flex items-center gap-2">
+                            <select class="craft-select w-full border border-slate-300 rounded-lg px-2 py-1.5 text-sm">
+                                <option value="">-- 按顺序选择工艺 --</option>
+                                ${craftOptionList.map(craft => `<option value="${craft}">${craft}</option>`).join('')}
+                            </select>
+                            <button class="add-craft-btn bg-blue-600 hover:bg-blue-700 text-white rounded-lg py-1.5 px-2 text-sm flex-shrink-0">
+                                <i class="fa fa-plus"></i>
+                            </button>
+                        </div>
+                        <div class="craft-tag-list flex flex-wrap gap-1 min-h-[24px]"></div>
+                    </div>
+                </div>
+                <div class="col-span-1">
+                    <button class="delete-rule w-full bg-red-500 hover:bg-red-600 text-white rounded-lg py-1.5 text-sm">
+                        <i class="fa fa-trash"></i>
+                    </button>
+                </div>
+            `;
+            ruleList.appendChild(ruleRow);
+            
+            // 4. 绑定事件 + 渲染工艺标签（如果有继承的工艺）
+            bindRuleEvents(ruleRow, ruleId);
+            if (newRule.craftList.length > 0) {
+                renderCraftTagList(ruleRow, newRule);
+            }
+            
+            updateRuleCount();
+            updatePreview();
+        }
+
+        // 可选：按子文件夹零件数量生成区间（根据实际需求调整）
+        function getSubFolderFileCount(ruleIndex) {
+            // 示例：获取第N个子文件夹的零件数量
+            // 实际使用时需要根据你的文件结构逻辑修改
+            const subFolders = {};
+            allFiles.forEach(file => {
+                const subFolder = path.dirname(file.relative);
+                if (!subFolders[subFolder]) {
+                    subFolders[subFolder] = [];
+                }
+                subFolders[subFolder].push(file);
+            });
+            const subFolderList = Object.values(subFolders);
+            return subFolderList[ruleIndex] ? subFolderList[ruleIndex].length : defaultRuleLength;
+        }
+
+        function bindRuleEvents(ruleRow, ruleId) {
+            const startInput = ruleRow.querySelector('.rule-start');
+            const endInput = ruleRow.querySelector('.rule-end');
+            const craftSelect = ruleRow.querySelector('.craft-select');
+            const addCraftBtn = ruleRow.querySelector('.add-craft-btn');
+            const deleteBtn = ruleRow.querySelector('.delete-rule');
+
+            // 编号区间修改事件
+            startInput.addEventListener('input', () => {
+                const rule = matchRuleList.find(r => r.id === ruleId);
+                if (rule) {
+                    rule.start = parseInt(startInput.value) || 0;
+                    updatePreview();
+                }
+            });
+
+            endInput.addEventListener('input', () => {
+                const rule = matchRuleList.find(r => r.id === ruleId);
+                if (rule) {
+                    rule.end = parseInt(endInput.value) || 0;
+                    updatePreview();
+                }
+            });
+
+            // 工艺添加事件（核心：第一个规则的工艺同步到基准列表，后续规则自动映射）
+            addCraftBtn.addEventListener('click', () => {
+                const selectedCraft = craftSelect.value;
+                if (!selectedCraft) return;
+
+                const rule = matchRuleList.find(r => r.id === ruleId);
+                if (rule) {
+                    rule.craftList.push(selectedCraft);
+                    
+                    // 如果是第一个规则，更新基准工艺列表
+                    if (matchRuleList.findIndex(r => r.id === ruleId) === 0) {
+                        baseCraftList = [...rule.craftList];
+                        // 同步更新所有后续规则的工艺列表
+                        syncCraftToAllRules();
+                    }
+                    
+                    renderCraftTagList(ruleRow, rule);
+                    craftSelect.value = '';
+                    updatePreview();
+                }
+            });
+
+            // 删除规则事件
+            deleteBtn.addEventListener('click', () => {
+                const ruleIndex = matchRuleList.findIndex(r => r.id === ruleId);
+                matchRuleList = matchRuleList.filter(r => r.id !== ruleId);
+                ruleRow.remove();
+                
+                // 如果删除的是第一个规则，重置基准工艺列表
+                if (ruleIndex === 0) {
+                    baseCraftList = [];
+                    // 重新计算后续规则的编号区间
+                    reCalculateRuleNumbers();
+                }
+                
+                updateRuleCount();
+                updatePreview();
+            });
+        }
+
+        // 同步基准工艺列表到所有规则
+        function syncCraftToAllRules() {
+            matchRuleList.forEach((rule, index) => {
+                if (index > 0) { // 跳过第一个规则（基准源）
+                    rule.craftList = [...baseCraftList];
+                    const ruleRow = document.querySelector(`[data-rule-id="${rule.id}"]`);
+                    if (ruleRow) {
+                        renderCraftTagList(ruleRow, rule);
+                    }
+                }
+            });
+        }
+
+        // 删除第一个规则后，重新计算后续规则的编号区间
+        function reCalculateRuleNumbers() {
+            matchRuleList.forEach((rule, index) => {
+                const newStart = 1 + index * defaultRuleLength;
+                const newEnd = newStart + defaultRuleLength - 1;
+                rule.start = newStart;
+                rule.end = newEnd;
+                
+                // 更新DOM中的输入框值
+                const ruleRow = document.querySelector(`[data-rule-id="${rule.id}"]`);
+                if (ruleRow) {
+                    ruleRow.querySelector('.rule-start').value = newStart;
+                    ruleRow.querySelector('.rule-end').value = newEnd;
+                }
+            });
+        }
+
+        function renderCraftTagList(ruleRow, rule) {
+            const tagList = ruleRow.querySelector('.craft-tag-list');
+            tagList.innerHTML = '';
+
+            rule.craftList.forEach((craft, index) => {
+                const tag = document.createElement('div');
+                tag.className = 'craft-tag';
+                tag.innerHTML = `
+                    <span>${index + 1}. ${craft}</span>
+                    <span class="delete-tag" data-index="${index}"><i class="fa fa-times"></i></span>
+                `;
+                tagList.appendChild(tag);
+
+                // 删除工艺标签事件
+                tag.querySelector('.delete-tag').addEventListener('click', (e) => {
+                    const idx = parseInt(e.target.closest('.delete-tag').getAttribute('data-index'));
+                    const ruleIndex = matchRuleList.findIndex(r => r.id === rule.id);
+                    
+                    // 删除工艺
+                    rule.craftList.splice(idx, 1);
+                    
+                    // 如果是第一个规则，更新基准列表并同步到所有规则
+                    if (ruleIndex === 0) {
+                        baseCraftList = [...rule.craftList];
+                        syncCraftToAllRules();
+                    }
+                    
+                    renderCraftTagList(ruleRow, rule);
+                    updatePreview();
+                });
+            });
+        }
+        // ==================== 核心修改结束 ====================
+
+        function getCraftSuffix(fileIndex, fileNumber) {
+            if (!enableRangeMatch.checked) {
+                return excelData[fileIndex] && selectedSuffixColumn != null 
+                    ? (excelData[fileIndex][selectedSuffixColumn] || '').toString().trim() 
+                    : '';
+            }
+
+            for (const rule of matchRuleList) {
+                if (fileNumber >= rule.start && fileNumber <= rule.end) {
+                    const offset = fileNumber - rule.start;
+                    if (offset < rule.craftList.length) {
+                        return rule.craftList[offset];
+                    }
+                    break;
+                }
+            }
+
+            const unMatchType = document.querySelector('input[name="unMatchHandle"]:checked').value;
+            if (unMatchType === 'order') {
+                return excelData[fileIndex] && selectedSuffixColumn != null 
+                    ? (excelData[fileIndex][selectedSuffixColumn] || '').toString().trim() 
+                    : '';
+            } else {
+                return '';
+            }
+        }
+
+        // Excel模式切换
+        function toggleExcelMode() {
+            const isEnabled = enableExcel.checked;
+            selectExcelBtn.disabled = !isEnabled;
+            manualSuffix.disabled = isEnabled;
+            manualSuffix.classList.toggle('bg-slate-100', isEnabled);
+            excelConfig.classList.toggle('opacity-50', !isEnabled);
+            excelConfig.classList.toggle('pointer-events-none', !isEnabled);
+            rangeMatchArea.classList.toggle('hidden', !isEnabled);
+            if (!isEnabled) {
+                sheetSelect.disabled = true;
+                suffixColumnSelect.disabled = true;
+                enableRangeMatch.checked = false;
+                toggleRangeMatchMode();
+                excelPath = null;
+                excelData = [];
+                selectedSuffixColumn = null;
+                craftOptionList = [];
+                baseCraftList = []; // 清空基准工艺列表
+                excelPathInput.value = '';
+                excelStatus.textContent = '未选择Excel文件';
+                sheetSelect.innerHTML = '<option value="">请先选择Excel文件</option>';
+                suffixColumnSelect.innerHTML = '<option value="">请先选择工作表</option>';
+            }
+            updatePreview();
+        }
+
+        // 选择Excel文件
+        async function selectExcelFile() {
+            try {
+                const filePath = await ipcRenderer.invoke('select-excel');
+                if (!filePath) return;
+
+                excelPath = filePath;
+                excelPathInput.value = filePath.split(/[\\/]/).pop();
+                excelStatus.textContent = '正在读取Excel...';
+
+                const result = await ipcRenderer.invoke('get-excel-sheets', filePath);
+                if (!result.success) {
+                    alert(result.msg);
+                    excelStatus.textContent = '读取失败';
+                    return;
+                }
+
+                sheetSelect.innerHTML = '';
+                result.sheetNames.forEach(name => {
+                    const option = document.createElement('option');
+                    option.value = name;
+                    option.textContent = name;
+                    sheetSelect.appendChild(option);
+                });
+                sheetSelect.disabled = false;
+                excelStatus.textContent = `已读取${result.sheetNames.length}个工作表`;
+                await loadSheetData();
+            } catch (error) {
+                alert('选择Excel失败：' + error.message);
+                excelStatus.textContent = '操作异常';
+            }
+        }
+
+        // 加载工作表数据
+        async function loadSheetData() {
+            const sheetName = sheetSelect.value;
+            if (!sheetName || !excelPath) return;
+
+            try {
+                excelStatus.textContent = '正在读取工作表数据...';
+                const result = await ipcRenderer.invoke('get-sheet-data', excelPath, sheetName);
+                if (!result.success) {
+                    alert(result.msg);
+                    excelStatus.textContent = '读取失败';
+                    return;
+                }
+
+                excelData = result.data;
+                suffixColumnSelect.innerHTML = '';
+                result.headers.forEach((header, index) => {
+                    const option = document.createElement('option');
+                    option.value = index;
+                    option.textContent = header;
+                    suffixColumnSelect.appendChild(option);
+                });
+                suffixColumnSelect.disabled = false;
+                selectedSuffixColumn = suffixColumnSelect.value;
+                excelStatus.textContent = `已加载${excelData.length}行有效数据`;
+
+                updateCraftOptionList();
+                matchRuleList = [];
+                baseCraftList = []; // 清空基准工艺列表
+                ruleList.innerHTML = '';
+                updateRuleCount();
+                updatePreview();
+            } catch (error) {
+                alert('加载工作表失败：' + error.message);
+                excelStatus.textContent = '操作异常';
+            }
+        }
+
+        function handleSuffixColumnChange() {
+            selectedSuffixColumn = suffixColumnSelect.value;
+            updateCraftOptionList();
+            matchRuleList = [];
+            baseCraftList = []; // 清空基准工艺列表
+            ruleList.innerHTML = '';
+            updateRuleCount();
+            updatePreview();
+        }
+
+        function updateCraftOptionList() {
+            if (!selectedSuffixColumn || excelData.length === 0) {
+                craftOptionList = [];
+                return;
+            }
+            const craftSet = new Set();
+            excelData.forEach(row => {
+                const craft = row[selectedSuffixColumn];
+                if (craft && craft.toString().trim() !== '') {
+                    craftSet.add(craft.toString().trim());
+                }
+            });
+            craftOptionList = Array.from(craftSet);
+
+            document.querySelectorAll('.craft-select').forEach(select => {
+                select.innerHTML = `<option value="">-- 按顺序选择工艺 --</option>` + 
+                    craftOptionList.map(craft => `<option value="${craft}">${craft}</option>`).join('');
+            });
+        }
+
+        // 选择文件夹
+        async function selectFolder() {
+            try {
+                console.log('点击选择文件夹按钮');
+                const folder = await ipcRenderer.invoke('select-folder');
+                console.log('选择结果：', folder);
+                if (!folder) return;
+                
+                rootFolder = folder;
+                folderPath.textContent = folder;
+                
+                allFiles = await ipcRenderer.invoke('get-all-files', folder);
+                allFiles.forEach(f => f.checked = true);
+                originalFileList = JSON.parse(JSON.stringify(allFiles));
+                currentSelectedFileId = null;
+                renderFileList();
+                updatePreview();
+                renameBtn.disabled = false;
+            } catch (error) {
+                console.error('选择文件夹出错：', error);
+                alert('选择文件夹失败：' + error.message);
+            }
+        }
+
+        // 渲染文件列表
+        function renderFileList() {
+            if (allFiles.length === 0) {
+                fileList.innerHTML = '<p class="text-slate-500 text-center py-8">未找到文件</p>';
+                fileCount.textContent = '共 0 个文件';
+                updateSortBtnState();
+                return;
+            }
+
+            fileList.innerHTML = '';
+            allFiles.forEach((file, index) => {
+                const isSelected = file.id === currentSelectedFileId;
+                const itemDiv = document.createElement('div');
+                itemDiv.className = `draggable-item py-1.5 px-2 rounded text-sm flex items-start mb-1 ${isSelected ? 'bg-blue-50 border border-blue-200' : 'hover:bg-slate-100'}`;
+                itemDiv.setAttribute('data-file-id', file.id);
+                itemDiv.setAttribute('data-index', index);
+
+                itemDiv.innerHTML = `
+                    <input type="checkbox" data-index="${index}" class="file-check mr-2 h-4 w-4 text-blue-600 rounded mt-0.5 flex-shrink-0" ${file.checked ? 'checked' : ''}>
+                    <div class="flex-1 min-w-0">
+                        <p class="truncate font-medium text-slate-800">${file.name}</p>
+                        <p class="truncate text-xs text-slate-500">${file.relative.replace(file.name, '')}</p>
+                    </div>
+                `;
+                fileList.appendChild(itemDiv);
+
+                itemDiv.querySelector('.file-check').addEventListener('change', (e) => {
+                    e.stopPropagation();
+                    const idx = parseInt(e.target.getAttribute('data-index'));
+                    allFiles[idx].checked = e.target.checked;
+                    updateFileCount();
+                    updatePreview();
+                });
+
+                itemDiv.addEventListener('click', (e) => {
+                    if (e.target.classList.contains('file-check')) return;
+                    currentSelectedFileId = file.id;
+                    renderFileList();
+                    updateSortBtnState();
+                });
+
+                bindDragEvents(itemDiv, file.id, index);
+            });
+
+            updateFileCount();
+            updateSortBtnState();
+        }
+
+        function handleCheckAll() {
+            const isChecked = checkAll.checked;
+            allFiles.forEach(f => f.checked = isChecked);
+            document.querySelectorAll('.file-check').forEach(cb => cb.checked = isChecked);
+            updateFileCount();
+            updatePreview();
+        }
+
+        function updateFileCount() {
+            const total = allFiles.length;
+            const checked = allFiles.filter(f => f.checked).length;
+            fileCount.textContent = `共 ${total} 个文件，已选 ${checked} 个`;
+            checkAll.checked = checked > 0 && checked === total;
+            checkAll.indeterminate = checked > 0 && checked < total;
+        }
+
+        // 更新预览逻辑
+        function updatePreview() {
+            const checkedFiles = allFiles.filter(f => f.checked);
+            if (checkedFiles.length === 0) {
+                previewTable.innerHTML = '<tr><td colspan="3" class="px-4 py-8 text-center text-slate-500">请勾选要重命名的文件</td></tr>';
+                renameList = [];
+                return;
+            }
+
+            previewTable.innerHTML = '';
+            renameList = [];
+            const isAutoNumberEnabled = enableAutoNumber.checked;
+            const isExcelMode = enableExcel.checked;
+            const pre = prefix.value || '';
+            const start = parseInt(startNum.value) || 1;
+            const digit = parseInt(digitLen.value) || 2;
+
+            checkedFiles.forEach((file, index) => {
+                // 1. 获取原文件名（不含扩展名）
+                const originalNameWithoutExt = path.basename(file.name, '.' + file.ext);
+                
+                // 2. 获取后缀
+                let suffix = '';
+                let matchCraft = '-';
+                if (isExcelMode) {
+                    const fileNumber = start + index;
+                    suffix = getCraftSuffix(index, fileNumber);
+                    matchCraft = suffix || '-';
+                } else {
+                    suffix = manualSuffix.value || '';
+                }
+
+                // 3. 生成最终文件名
+                let finalName = '';
+                if (isAutoNumberEnabled) {
+                    // 开启自动编号
+                    const num = start + index;
+                    let numStr = num.toString();
+                    while (numStr.length < digit) numStr = '0' + numStr;
+                    finalName = `${pre}${numStr}${suffix}.${file.ext}`;
+                } else {
+                    // 关闭自动编号：原文件名 + 后缀
+                    finalName = `${originalNameWithoutExt}${suffix}.${file.ext}`;
+                }
+
+                // 加入重命名列表
+                renameList.push({
+                    oldPath: file.path,
+                    dir: file.dir,
+                    relative: file.relative,
+                    newName: finalName
+                });
+
+                // 渲染预览行
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-50';
+                tr.innerHTML = `
+                    <td class="px-3 py-2 text-sm text-slate-800 truncate max-w-xs">${file.name}</td>
+                    <td class="px-3 py-2 text-sm text-blue-600 font-medium">${matchCraft}</td>
+                    <td class="px-3 py-2 text-sm text-blue-600 font-medium">${finalName}</td>
+                `;
+                previewTable.appendChild(tr);
+            });
+        }
+
+        // 执行重命名
+        async function executeRename() {
+            if (renameList.length === 0) return;
+            if (!confirm(`确定要重命名 ${renameList.length} 个文件吗？操作不可逆！请务必备份文件！`)) return;
+
+            try {
+                const result = await ipcRenderer.invoke('execute-rename', renameList);
+                resultBox.classList.remove('hidden');
+                
+                if (result.success > 0) {
+                    successAlert.classList.remove('hidden');
+                    errorAlert.classList.add('hidden');
+                    let msg = `成功重命名 ${result.success} 个文件`;
+                    if (result.fail > 0) {
+                        msg += `，失败 ${result.fail} 个`;
+                        msg += '\n失败文件：\n' + result.errors.map(e => `- ${e.file}: ${e.msg}`).join('\n');
+                    }
+                    successMsg.textContent = msg;
+                    allFiles = await ipcRenderer.invoke('get-all-files', rootFolder);
+                    allFiles.forEach(f => f.checked = true);
+                    originalFileList = JSON.parse(JSON.stringify(allFiles));
+                    currentSelectedFileId = null;
+                    renderFileList();
+                    updatePreview();
+                } else {
+                    successAlert.classList.add('hidden');
+                    errorAlert.classList.remove('hidden');
+                    errorMsg.textContent = '全部失败，请检查文件是否被占用';
+                }
+            } catch (error) {
+                alert('执行失败：' + error.message);
+            }
+        }
+
+        // 页面加载完成初始化
+        document.addEventListener('DOMContentLoaded', () => {
+            console.log('DOM加载完成，开始初始化...');
+            init();
+        });
+    </script>
+</body>
+</html>
